@@ -101,6 +101,26 @@ test set.
 Raw output: `full_mnist_actions_results.json` (all 30 runs),
 `full_mnist_results.json` (local seed 0).
 
+### Fashion-MNIST, same protocol (`fashion_mnist_comparison.py`)
+
+60k training images, 25 epochs, 5 seeds, GitHub Actions matrix (30/30 jobs
+successful). Learning rates were re-checked on an 18k/2k validation split
+before the run (phase lr=0.02, MLP lr=0.01, AdderNet lr=0.02; validation
+87.45 / 87.00 / 87.20% at H=32), so no model kept a recipe tuned only on
+digits. Mean ± std test accuracy:
+
+| Hidden width | Phase-only | AdderNet-style | MLP |
+| ---: | ---: | ---: | ---: |
+| 16 | **87.55 ± 0.17%** | 85.27 ± 0.07% | 86.28 ± 0.20% |
+| 32 | **88.41 ± 0.24%** | 86.78 ± 0.17% | 87.30 ± 0.11% |
+
+The phase model's lead is larger here than on MNIST: +1.27 points over MLP
+and +2.27 over AdderNet at H=16, +1.12 and +1.63 at H=32, winning every
+paired seed at both widths. Caveats: 25 epochs may undertrain the baselines
+relative to longer schedules, and Fashion-MNIST is still centred grayscale
+with no background or colour. Raw output:
+`fashion_mnist_actions_results.json`.
+
 ### Quantization and integer inference (preliminary, single seed)
 
 Post-training quantization of one retrained H=16 phase model (94.14% float,
@@ -163,7 +183,8 @@ does not hold under equal tuning on harder data, (2) QAT cannot recover
 
 ## Roadmap
 
-1. Fashion-MNIST with the same protocol, then CIFAR-10.
+1. Longer training schedules and width scaling on Fashion-MNIST, then
+   CIFAR-10 (needs convolutions).
 2. End-to-end integer inference: PTQ then QAT at 8/6/4 bits, accuracy-per-byte
    against quantized MLP/AdderNet.
 3. Phase convolution and depth; audio classification as the first non-image
