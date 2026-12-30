@@ -1,7 +1,13 @@
 # Wave Neural Network
 
-Private research experiments on a phase-only neural network: computation by
-wave addition and interference instead of multiplying inputs by learned weights.
+Open research experiments on a **phase-only neural network**: computation by
+wave addition and interference instead of multiplying inputs by learned
+weights.
+
+Status: early research hypothesis with encouraging small-scale results, not a
+proven breakthrough. The experiments below include two recipe bugs that were
+found and fixed along the way; they are documented because they changed the
+conclusions.
 
 ## Hypothesis
 
@@ -9,7 +15,7 @@ A conventional neuron computes a weighted sum, `sum(w_i * x_i)`.
 This project tests a different primitive:
 
 - each input is a unit-amplitude wave whose value is encoded in its phase;
-- each connection learns only a phase offset, not a multiplicative weight;
+- each connection learns only a **phase offset**, not a multiplicative weight;
 - a neuron adds the incoming waves;
 - constructive interference amplifies a pattern, destructive interference
   suppresses it;
@@ -17,135 +23,166 @@ This project tests a different primitive:
 - a constant reference wave acts as a bias.
 
 In the pure version, amplitudes and coupling strengths stay fixed and only
-phases are learned. The long-term motivation is physical hardware (optical,
-acoustic, electronic oscillators, spin waves), where interference is performed
-by physics rather than by digital multipliers.
+phases are learned. The long-term motivation is twofold: an integer inference
+path built from additions, shifts and lookup tables, and physical hardware
+(optical, acoustic, electronic oscillators, spin waves) where interference is
+performed by physics rather than by digital multipliers.
 
-## Experiments
+## Architecture used in the MNIST experiments
 
-### `phase_only_test.py`
+One hidden layer, `784 -> H -> 10` (the phase model is `785 -> H -> 10`,
+counting the reference wave):
 
-Small tasks trained with evolution strategies (no backpropagation):
+- **Phase-only:** pixel `x` becomes phase `theta = pi*(x+1)/2`; hidden unit
+  activation is the interference magnitude `|sum exp(i*(theta+Phi))| / sqrt(785)`;
+  class logit is interference energy `|sum a_i exp(i*Psi_i)|^2 / H`.
+  No BatchNorm, no ReLU, no multiplicative classifier.
+- **AdderNet-style baseline:** hidden response `-mean_j |x_j - F_ji|`
+  (subtraction/abs/addition), then BatchNorm + ReLU and a conventional linear
+  classifier, following the AdderNet paper's recipe. BatchNorm and the
+  classifier do multiply.
+- **MLP baseline:** ReLU hidden layer, linear classifier, per-pixel
+  standardised inputs (see the dead-ReLU note below).
 
-| Task | Result (5 seeds) |
+Parameter counts are matched: at H=16, phase 12,720 / AdderNet 12,746 /
+MLP 12,730. The phase model has slightly *fewer* parameters; any size
+advantage would come from bits per parameter, not parameter count.
+
+## Results
+
+### Small tasks (`phase_only_test.py`)
+
+Trained with evolution strategies (no backpropagation), 5 seeds:
+
+| Task | Result |
 | --- | --- |
 | parity-4 | 100% in all runs |
 | parity-5 | 93.8–100% |
 | parity-6 | 89.1–98.4% |
 | two moons | 98–99.5% test accuracy |
 
-### `mnist_comparison.py`
+### Width scaling, 20k training images (`scaling_comparison.py`)
 
-MNIST, 20,000 training images, full 10,000-image test set, hidden width 32.
-The phase model is gradient-trained here only to test representational capacity
-at a parameter count where evolution strategies are impractical.
-
-| Model | Parameters | Test accuracy |
-| --- | ---: | ---: |
-| Phase-only wave network | 25,440 | 83.82% |
-| Standard MLP (ReLU) | 25,450 | 92.71% |
-| AdderNet-style L1 network | 25,408 | 11.27% (training failed; not a fair baseline yet) |
-
-Raw output: `mnist_results.json`. MNIST data is downloaded separately and is
-not committed (`data/` is gitignored).
-
-Both weak numbers above turned out to be recipe bugs, not architecture
-limits (diagnosed 2026-12-30):
-
-- The AdderNet attempt stacked two L1-distance layers with no normalisation.
-  Mean absolute distance over 784 pixels concentrates tightly, so hidden
-  activations were almost constant across samples. The original AdderNet
-  recipe (BatchNorm + ReLU after the adder layer, conventional linear
-  classifier) fixes it.
-- The phase model initialised phases as normal(0, 0.7), concentrating them
-  near 0 so cos(Phi) had mean ~0.78 and the 785 waves added coherently:
-  initial logits were in the hundreds and softmax was saturated. Uniform
-  phase init over the full circle fixes it (validation 94.20% vs 88.65% at
-  H=32, 12 epochs).
-
-### `scaling_comparison.py`
-
-Same protocol for all models: 20,000 training images, full 10,000-image test
-set, 25 epochs, Adam with cosine LR decay, 2 seeds, matched parameter counts.
-AdderNet here follows the paper's recipe; its hidden layer uses only
-subtraction/abs/addition, but BatchNorm and the linear classifier multiply.
-The phase model uses no multiplication, normalisation or ReLU anywhere in the
-forward pass. Recipe choices (AdderNet lr, phase init) were made on a 2k
-validation split, not the test set.
-
-Mean test accuracy:
+25 epochs, Adam with cosine LR decay, 2 seeds, matched parameter counts.
+Mean test accuracy on the full 10,000-image test set:
 
 | Hidden width | Parameters | Phase-only | AdderNet-style | MLP |
 | ---: | ---: | ---: | ---: | ---: |
 | 16 | ~12.7k | **94.11%** | 93.62% | 84.48%* |
-| 32 | ~25.4k | 95.34% | **95.40%** | 94.54% |
-| 64 | ~50.9k | 95.97% | **96.28%** | 95.06% |
-| 128 | ~101.8k | 96.18% | **96.84%** | 96.67% |
+| 32 | ~25.4k | 95.34% | **95.40%** | 94.54%* |
+| 64 | ~50.9k | 95.97% | **96.28%** | 95.06%* |
+| 128 | ~101.8k | 96.18% | **96.84%** | 96.67%* |
 
-\* MLP at H=16 collapsed on one seed (77.73% vs 91.24%).
+\* The MLP column is understated: on raw [-1, 1] inputs (mean -0.76) most
+ReLUs died (69–81% at H=16). The corrected MLP below uses standardised
+inputs. The phase model also saturates earlier than the baselines
+(H=64→128: +0.21 points vs +0.57 AdderNet, +1.61 MLP), which is an open
+question: architecture ceiling, energy readout, or training recipe.
 
 Raw output: `scaling_results.json`.
 
-The MLP column above is understated: on raw [-1, 1] inputs (mean -0.76) most
-ReLUs died (69-81% at H=16). With per-pixel standardised inputs and lr=0.01,
-the same MLP reaches 93.75% validation at H=16 with 0% dead ReLUs. The phase
-model's H=16 lead over the MLP is therefore withdrawn pending an
-equal-tuning, 5-seed rerun; its lead over AdderNet at H=16 (2 seeds) stands
-as preliminary.
+### Full MNIST, 60k training images (`full_mnist_comparison.py`)
 
-### `full_mnist_comparison.py`
-
-Full 60,000-image training set, 25 epochs, single seed, MLP inputs
-standardised (see above). Test accuracy:
+25 epochs, MLP inputs standardised with lr=0.01. Mean ± std over seeds
+(5 seeds, except AdderNet H=32 with 4 local seeds; a GitHub Actions rerun of
+the full matrix is in progress for verification):
 
 | Hidden width | Phase-only | AdderNet-style | MLP |
 | ---: | ---: | ---: | ---: |
-| 16 | **95.95%** | 95.18% | 95.29% |
-| 32 | 96.75% | **96.86%** | 96.72% |
+| 16 | **95.79 ± 0.19%** | 95.18 ± 0.18% | 95.31 ± 0.16% |
+| 32 | **96.87 ± 0.15%** | 96.66 ± 0.18% | 96.59 ± 0.15% |
 
-Raw output: `full_mnist_results.json`. Single seed: differences of a few
-tenths of a point are not yet evidence.
+At H=16 the phase model leads both baselines by ~0.5–0.6 points, several
+times the seed-to-seed std. At H=32 the lead is ~0.2–0.3 points. Recipe
+choices for all three models (AdderNet lr, phase init, MLP standardisation
+and lr) were made on a 2k validation split, not the test set.
 
-## Findings so far
+Raw output: `full_mnist_results.json` (seed 0) plus per-seed local runs.
 
-- The architecture can represent and learn nontrivial functions; it is not
-  limited to the XOR phase trick.
-- Two ingredients appear essential: a constant reference wave (bias) and
-  magnitude/energy readout after interference. Without magnitude readout,
-  layers collapse toward a single linear complex transform.
-- With uniform phase init, the phase model is competitive with AdderNet at
-  small widths (ahead at H=16, within 0.1–0.3 points at H=32–64) and ahead of
-  the MLP up to H=64, despite having no BatchNorm, ReLU or multiplicative
-  classifier. It saturates earlier: H=64→128 gains only +0.21 points vs
-  +0.57 for AdderNet and +1.61 for the MLP. Whether that is an architecture
-  ceiling or a training/readout bottleneck is open.
-- The first MNIST solution was fragile: quantizing learned phases to 32
-  levels dropped accuracy to 24.5%, and Gaussian phase noise with sigma
-  0.05 rad dropped it to roughly 15–43%. That model was also badly
-  initialised, so robustness must be re-measured on the uniform-init model
-  before any hardware or model-size claim. Preliminary PTQ on one retrained
-  H=16 model (94.14% float): 8-bit phases 94.08%, 6-bit 93.86%, 4-bit
-  84.32%; 64-level amplitude quantization 94.01%, 16-level 92.39%;
-  shift-only magnitude approximation (31/32·max + 3/8·min) at 8 bits 92.50%.
-  An integer inference path (uint8 phase addition with overflow as mod 2π,
-  cos/sin tables, shift-based magnitude, amplitude×cos table) looks viable
-  at 6–8 bits, but must be measured end-to-end, PTQ and QAT, before claiming
-  "no hardware multiplication in the forward pass". Training is still float
-  backpropagation; any such claim covers inference only.
-- Digital simulation still uses trigonometric and complex arithmetic. These
-  experiments test capacity and trainability, not energy efficiency.
+### Quantization and integer inference (preliminary, single seed)
 
-## Open questions
+Post-training quantization of one retrained H=16 phase model (94.14% float,
+20k training subset):
 
-1. Can phases be trained with a local rule instead of backpropagation or
-   global evolution strategies?
-2. How robust is the uniform-init model to phase quantization (4/8/16/32
-   levels) and phase noise, and does noise/quantization-aware training help?
-3. Why does accuracy saturate after H=64 — architecture ceiling, energy
-   readout, or training recipe? What do depth and full MNIST / Fashion-MNIST
-   training change?
-4. Which physical substrate could implement addition/interference cheaply
-   enough, including input encoding and readout costs?
+| Change | Test accuracy |
+| --- | ---: |
+| 8-bit phases (256 steps) | 94.08% |
+| 6-bit phases (64 steps) | 93.86% |
+| 4-bit phases (16 steps) | 84.32% |
+| 64-level amplitude quantization | 94.01% |
+| 16-level amplitude quantization | 92.39% |
+| Shift-only magnitude approx. (31/32·max + 3/8·min), 8-bit phases | 92.50% |
+
+Phases are angles, so they quantize naturally: an H=16 model is ~12.7 KB at
+8 bits/phase, ~9.5 KB at 6 bits. But int8-MLP is also 12.7 KB, so there is
+no size advantage at 8 bits; an advantage exists only if phases tolerate
+4–6 bits better than MLP/AdderNet weights do. That accuracy-per-byte
+comparison against quantized baselines has not been run yet.
+
+An integer inference path looks viable at 6–8 bits: uint8 phase addition
+(overflow is mod 2π for free), cos/sin lookup tables, shift-based magnitude
+approximation, and an amplitude×cos table for the output layer. It must be
+measured end-to-end (PTQ, then QAT) before claiming "no hardware
+multiplication in the forward pass". Training is still float
+backpropagation; any such claim covers inference only. On conventional
+CPU/GPU hardware, where FMA units make multiplication cheap, no speed or
+energy advantage has been measured or should be assumed.
+
+## Two recipe bugs that changed the conclusions
+
+1. **AdderNet collapse (11.27%).** The first attempt stacked two L1-distance
+   layers with no normalisation. Mean absolute distance over 784 pixels
+   concentrates tightly, so hidden activations were almost constant across
+   samples. BatchNorm + ReLU + linear classifier (the paper's recipe) fixes
+   it: 94.75% validation at H=32.
+2. **Phase init (83.82%).** Phases initialised as normal(0, 0.7) concentrate
+   near 0, so cos(Phi) has mean ~0.78 and the 785 waves add coherently:
+   initial logits in the hundreds, softmax saturated. Uniform phase init
+   over the full circle fixes it: validation 94.20% vs 88.65% at H=32.
+   The same bug caused the early quantization fragility (32 phase levels →
+   24.5%); with uniform init, 6-bit phases lose only ~0.3 points.
+
+## Limitations and stop criteria
+
+- MNIST is a saturated toy task. Nothing here is proven until the model
+  survives Fashion-MNIST/CIFAR, depth, and convolutions.
+- No local learning rule yet: training uses backpropagation (or evolution
+  strategies on small tasks). A local phase-learning rule is a core open
+  question, not a detail.
+- No measured hardware advantage. Digital simulation still multiplies
+  (magnitude sqrt, energy squares, matmuls); the integer path is designed
+  and partially measured, not yet benchmarked for time/energy.
+- Saturation after H=64 may be an architecture ceiling.
+
+Planned kill criteria: archive the project if (1) the small-width advantage
+does not hold under equal tuning on harder data, (2) QAT cannot recover
+4–6-bit accuracy within ~0.5 points, (3) depth/convolution collapses, or
+(4) no local learning rule is found and only an inference trick remains.
+
+## Roadmap
+
+1. Equal-tuning, 5-seed benchmark on GitHub Actions (in progress), then
+   Fashion-MNIST.
+2. End-to-end integer inference: PTQ then QAT at 8/6/4 bits, accuracy-per-byte
+   against quantized MLP/AdderNet.
+3. Phase convolution and depth; audio classification as the first non-image
+   test.
+4. Local learning rule for phases.
+5. Longer term, if the architecture proves itself: spectral vocoder and
+   TTS components, where phase parameters are native to the signal.
+
+## Reproducing
+
+```bash
+python3 phase_only_test.py          # small tasks, evolution strategies
+python3 scaling_comparison.py       # width scaling, 20k subset
+python3 full_mnist_comparison.py    # full 60k MNIST
+```
+
+MNIST data is downloaded separately and not committed (`data/` is
+gitignored; set `MNIST_PATH` to point elsewhere). The GitHub Actions workflow
+(`.github/workflows/mnist.yml`, manual dispatch) runs the full
+model × width × seed matrix and uploads results as artifacts.
 
 ## Related work
 
