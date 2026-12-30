@@ -1,0 +1,36 @@
+{
+  "phase": {
+    "test_acc": 0.8382,
+    "params": 25440,
+    "train_seconds": 105.2
+  },
+  "phase_quant_4": 0.2046,
+  "phase_quant_8": 0.1118,
+  "phase_quant_16": 0.2866,
+  "phase_quant_32": 0.2447,
+  "phase_noise_0.05": [
+    0.4268,
+    0.3009,
+    0.1506
+  ],
+  "phase_noise_0.1": [
+    0.2693,
+    0.2651,
+    0.3199
+  ],
+  "phase_noise_0.2": [
+    0.1016,
+    0.2044,
+    0.2502
+  ],
+  "mlp": {
+    "test_acc": 0.9271,
+    "params": 25450,
+    "train_seconds": 26.6
+  },
+  "adder": {
+    "test_acc": 0.1127,
+    "params": 25408,
+    "train_seconds": 119.1
+  }
+}
