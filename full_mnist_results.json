@@ -1,0 +1,62 @@
+{
+  "phase_H16": {
+    "params": 12720,
+    "test_acc": [
+      0.9595
+    ],
+    "mean": 0.9595,
+    "train_seconds": [
+      236.4
+    ]
+  },
+  "adder_H16": {
+    "params": 12746,
+    "test_acc": [
+      0.9518
+    ],
+    "mean": 0.9518,
+    "train_seconds": [
+      280.3
+    ]
+  },
+  "mlp_H16": {
+    "params": 12730,
+    "test_acc": [
+      0.9529
+    ],
+    "mean": 0.9529,
+    "train_seconds": [
+      70.9
+    ]
+  },
+  "phase_H32": {
+    "params": 25440,
+    "test_acc": [
+      0.9675
+    ],
+    "mean": 0.9675,
+    "train_seconds": [
+      272.7
+    ]
+  },
+  "adder_H32": {
+    "params": 25482,
+    "test_acc": [
+      0.9686
+    ],
+    "mean": 0.9686,
+    "train_seconds": [
+      298.8
+    ]
+  },
+  "mlp_H32": {
+    "params": 25450,
+    "test_acc": [
+      0.9672
+    ],
+    "mean": 0.9672,
+    "train_seconds": [
+      112.4
+    ]
+  }
+}

@@ -86,6 +86,26 @@ Mean test accuracy:
 
 Raw output: `scaling_results.json`.
 
+The MLP column above is understated: on raw [-1, 1] inputs (mean -0.76) most
+ReLUs died (69-81% at H=16). With per-pixel standardised inputs and lr=0.01,
+the same MLP reaches 93.75% validation at H=16 with 0% dead ReLUs. The phase
+model's H=16 lead over the MLP is therefore withdrawn pending an
+equal-tuning, 5-seed rerun; its lead over AdderNet at H=16 (2 seeds) stands
+as preliminary.
+
+### `full_mnist_comparison.py`
+
+Full 60,000-image training set, 25 epochs, single seed, MLP inputs
+standardised (see above). Test accuracy:
+
+| Hidden width | Phase-only | AdderNet-style | MLP |
+| ---: | ---: | ---: | ---: |
+| 16 | **95.95%** | 95.18% | 95.29% |
+| 32 | 96.75% | **96.86%** | 96.72% |
+
+Raw output: `full_mnist_results.json`. Single seed: differences of a few
+tenths of a point are not yet evidence.
+
 ## Findings so far
 
 - The architecture can represent and learn nontrivial functions; it is not
@@ -103,9 +123,15 @@ Raw output: `scaling_results.json`.
   levels dropped accuracy to 24.5%, and Gaussian phase noise with sigma
   0.05 rad dropped it to roughly 15–43%. That model was also badly
   initialised, so robustness must be re-measured on the uniform-init model
-  before any hardware or model-size claim. Phase parameters are angles and
-  quantize naturally to 4–8 bits, which would make an H=16 model 6–13 KB,
-  but only if accuracy survives quantization.
+  before any hardware or model-size claim. Preliminary PTQ on one retrained
+  H=16 model (94.14% float): 8-bit phases 94.08%, 6-bit 93.86%, 4-bit
+  84.32%; 64-level amplitude quantization 94.01%, 16-level 92.39%;
+  shift-only magnitude approximation (31/32·max + 3/8·min) at 8 bits 92.50%.
+  An integer inference path (uint8 phase addition with overflow as mod 2π,
+  cos/sin tables, shift-based magnitude, amplitude×cos table) looks viable
+  at 6–8 bits, but must be measured end-to-end, PTQ and QAT, before claiming
+  "no hardware multiplication in the forward pass". Training is still float
+  backpropagation; any such claim covers inference only.
 - Digital simulation still uses trigonometric and complex arithmetic. These
   experiments test capacity and trainability, not energy efficiency.
 
