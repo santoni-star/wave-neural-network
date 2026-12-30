@@ -83,21 +83,23 @@ Raw output: `scaling_results.json`.
 
 ### Full MNIST, 60k training images (`full_mnist_comparison.py`)
 
-25 epochs, MLP inputs standardised with lr=0.01. Mean ± std over seeds
-(5 seeds, except AdderNet H=32 with 4 local seeds; a GitHub Actions rerun of
-the full matrix is in progress for verification):
+25 epochs, MLP inputs standardised with lr=0.01. Mean ± std over 5 seeds,
+from the GitHub Actions matrix run (30 jobs, all successful; local runs
+agreed within ~0.1 points):
 
 | Hidden width | Phase-only | AdderNet-style | MLP |
 | ---: | ---: | ---: | ---: |
-| 16 | **95.79 ± 0.19%** | 95.18 ± 0.18% | 95.31 ± 0.16% |
-| 32 | **96.87 ± 0.15%** | 96.66 ± 0.18% | 96.59 ± 0.15% |
+| 16 | **95.79 ± 0.19%** | 95.25 ± 0.17% | 95.27 ± 0.15% |
+| 32 | **96.87 ± 0.15%** | 96.58 ± 0.19% | 96.58 ± 0.17% |
 
-At H=16 the phase model leads both baselines by ~0.5–0.6 points, several
-times the seed-to-seed std. At H=32 the lead is ~0.2–0.3 points. Recipe
-choices for all three models (AdderNet lr, phase init, MLP standardisation
-and lr) were made on a 2k validation split, not the test set.
+At H=16 the phase model leads both baselines by ~0.5 points, several times
+the seed-to-seed std, and wins on every paired seed. At H=32 the lead is
+~0.3 points. Recipe choices for all three models (AdderNet lr, phase init,
+MLP standardisation and lr) were made on a 2k validation split, not the
+test set.
 
-Raw output: `full_mnist_results.json` (seed 0) plus per-seed local runs.
+Raw output: `full_mnist_actions_results.json` (all 30 runs),
+`full_mnist_results.json` (local seed 0).
 
 ### Quantization and integer inference (preliminary, single seed)
 
@@ -161,8 +163,7 @@ does not hold under equal tuning on harder data, (2) QAT cannot recover
 
 ## Roadmap
 
-1. Equal-tuning, 5-seed benchmark on GitHub Actions (in progress), then
-   Fashion-MNIST.
+1. Fashion-MNIST with the same protocol, then CIFAR-10.
 2. End-to-end integer inference: PTQ then QAT at 8/6/4 bits, accuracy-per-byte
    against quantized MLP/AdderNet.
 3. Phase convolution and depth; audio classification as the first non-image
