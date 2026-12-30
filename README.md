@@ -49,6 +49,43 @@ at a parameter count where evolution strategies are impractical.
 Raw output: `mnist_results.json`. MNIST data is downloaded separately and is
 not committed (`data/` is gitignored).
 
+Both weak numbers above turned out to be recipe bugs, not architecture
+limits (diagnosed 2026-12-30):
+
+- The AdderNet attempt stacked two L1-distance layers with no normalisation.
+  Mean absolute distance over 784 pixels concentrates tightly, so hidden
+  activations were almost constant across samples. The original AdderNet
+  recipe (BatchNorm + ReLU after the adder layer, conventional linear
+  classifier) fixes it.
+- The phase model initialised phases as normal(0, 0.7), concentrating them
+  near 0 so cos(Phi) had mean ~0.78 and the 785 waves added coherently:
+  initial logits were in the hundreds and softmax was saturated. Uniform
+  phase init over the full circle fixes it (validation 94.20% vs 88.65% at
+  H=32, 12 epochs).
+
+### `scaling_comparison.py`
+
+Same protocol for all models: 20,000 training images, full 10,000-image test
+set, 25 epochs, Adam with cosine LR decay, 2 seeds, matched parameter counts.
+AdderNet here follows the paper's recipe; its hidden layer uses only
+subtraction/abs/addition, but BatchNorm and the linear classifier multiply.
+The phase model uses no multiplication, normalisation or ReLU anywhere in the
+forward pass. Recipe choices (AdderNet lr, phase init) were made on a 2k
+validation split, not the test set.
+
+Mean test accuracy:
+
+| Hidden width | Parameters | Phase-only | AdderNet-style | MLP |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | ~12.7k | **94.11%** | 93.62% | 84.48%* |
+| 32 | ~25.4k | 95.34% | **95.40%** | 94.54% |
+| 64 | ~50.9k | 95.97% | **96.28%** | 95.06% |
+| 128 | ~101.8k | 96.18% | **96.84%** | 96.67% |
+
+\* MLP at H=16 collapsed on one seed (77.73% vs 91.24%).
+
+Raw output: `scaling_results.json`.
+
 ## Findings so far
 
 - The architecture can represent and learn nontrivial functions; it is not
@@ -56,11 +93,19 @@ not committed (`data/` is gitignored).
 - Two ingredients appear essential: a constant reference wave (bias) and
   magnitude/energy readout after interference. Without magnitude readout,
   layers collapse toward a single linear complex transform.
-- The MNIST solution is fragile: quantizing learned phases to 32 levels drops
-  accuracy to 24.5%, and Gaussian phase noise with sigma 0.05 rad drops it to
-  roughly 15–43%. The learned solution relies on precise interference
-  cancellations. Noise-aware or quantization-aware training is required before
-  any hardware claim.
+- With uniform phase init, the phase model is competitive with AdderNet at
+  small widths (ahead at H=16, within 0.1–0.3 points at H=32–64) and ahead of
+  the MLP up to H=64, despite having no BatchNorm, ReLU or multiplicative
+  classifier. It saturates earlier: H=64→128 gains only +0.21 points vs
+  +0.57 for AdderNet and +1.61 for the MLP. Whether that is an architecture
+  ceiling or a training/readout bottleneck is open.
+- The first MNIST solution was fragile: quantizing learned phases to 32
+  levels dropped accuracy to 24.5%, and Gaussian phase noise with sigma
+  0.05 rad dropped it to roughly 15–43%. That model was also badly
+  initialised, so robustness must be re-measured on the uniform-init model
+  before any hardware or model-size claim. Phase parameters are angles and
+  quantize naturally to 4–8 bits, which would make an H=16 model 6–13 KB,
+  but only if accuracy survives quantization.
 - Digital simulation still uses trigonometric and complex arithmetic. These
   experiments test capacity and trainability, not energy efficiency.
 
@@ -68,12 +113,12 @@ not committed (`data/` is gitignored).
 
 1. Can phases be trained with a local rule instead of backpropagation or
    global evolution strategies?
-2. Does noise/quantization-aware training recover robustness at 4–16 phase
-   levels?
-3. How does accuracy scale with hidden width, depth, and full MNIST /
-   Fashion-MNIST training?
-4. What is a fair AdderNet baseline under the same parameter budget?
-5. Which physical substrate could implement addition/interference cheaply
+2. How robust is the uniform-init model to phase quantization (4/8/16/32
+   levels) and phase noise, and does noise/quantization-aware training help?
+3. Why does accuracy saturate after H=64 — architecture ceiling, energy
+   readout, or training recipe? What do depth and full MNIST / Fashion-MNIST
+   training change?
+4. Which physical substrate could implement addition/interference cheaply
    enough, including input encoding and readout costs?
 
 ## Related work
