@@ -16,11 +16,15 @@ addition; the classifier (H x 10) multiplies, exactly as in AdderNet.
 """
 import argparse
 import json
+import os
 import time
+from pathlib import Path
 
 import numpy as np
 
-DATA = "/home/hatch/workspace/wave-neural-network/data/mnist.npz"
+DATA = os.environ.get(
+    "MNIST_PATH", str(Path(__file__).resolve().parent / "data" / "mnist.npz")
+)
 EPOCHS = 25
 BATCH = 128
 
