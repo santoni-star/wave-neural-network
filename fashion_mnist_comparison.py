@@ -1,10 +1,11 @@
 """Fashion-MNIST comparison: same protocol as full_mnist_comparison.py.
 
 60,000 training images, 10,000 test, 25 epochs, widths H in {16, 32},
-5 seeds. Same models and recipes as the MNIST benchmark (phase uniform init
-lr=0.01, AdderNet lr=0.02, MLP standardised inputs lr=0.01); `--pilot`
-re-checks the learning rates on an 18k/2k validation split so no model is
-handicapped by a recipe tuned only on digits.
+5 seeds. Same models as the MNIST benchmark; learning rates re-checked on an
+18k/2k validation split (`--pilot`, H=32, 12 epochs) so no model is
+handicapped by a recipe tuned only on digits: phase lr=0.02 (val 87.45% vs
+86.90% at 0.01), MLP standardised inputs lr=0.01 (87.00%), AdderNet lr=0.02
+(87.20%).
 
 Data is downloaded from the official Fashion-MNIST S3 mirror in IDX format
 and cached as data/fashion-mnist.npz (gitignored).
@@ -59,7 +60,7 @@ MU, SD = XTR.mean(0), np.maximum(XTR.std(0), 0.05)
 XTR_STD = ((XTR - MU) / SD).astype(np.float32)
 XTE_STD = ((sc.XTE - MU) / SD).astype(np.float32)
 
-DEFAULT_LR = {"phase": 0.01, "mlp": 0.01, "adder": 0.02}
+DEFAULT_LR = {"phase": 0.02, "mlp": 0.01, "adder": 0.02}
 
 
 def run_one(name, H, seed, epochs, lr=None, X=None, y=None, Xte=None, yte=None):
