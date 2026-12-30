@@ -1,0 +1,75 @@
+name: Pilot experiments
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grad-check:
+    name: conv grad check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: python phase_conv_comparison.py --grad-check
+
+  pilot-scaling:
+    name: pilot ${{ matrix.model }} H128 lr ${{ matrix.lr }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: phase, lr: "0.01"}
+          - {model: phase, lr: "0.02"}
+          - {model: phase, lr: "0.03"}
+          - {model: mlp, lr: "0.003"}
+          - {model: mlp, lr: "0.01"}
+          - {model: mlp, lr: "0.02"}
+          - {model: adder, lr: "0.01"}
+          - {model: adder, lr: "0.02"}
+          - {model: adder, lr: "0.03"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: >-
+          python fashion_mnist_comparison.py --pilot
+          --pilot-width 128
+          --pilot-model ${{ matrix.model }}
+          --pilot-lr ${{ matrix.lr }}
+
+  pilot-conv:
+    name: pilot ${{ matrix.model }} C128 lr ${{ matrix.lr }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: phaseconv, lr: "0.01"}
+          - {model: phaseconv, lr: "0.02"}
+          - {model: phaseconv, lr: "0.03"}
+          - {model: conv, lr: "0.003"}
+          - {model: conv, lr: "0.01"}
+          - {model: conv, lr: "0.02"}
+          - {model: adderconv, lr: "0.01"}
+          - {model: adderconv, lr: "0.02"}
+          - {model: adderconv, lr: "0.03"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: >-
+          python phase_conv_comparison.py --pilot
+          --channels 128
+          --pilot-model ${{ matrix.model }}
+          --pilot-lr ${{ matrix.lr }}
