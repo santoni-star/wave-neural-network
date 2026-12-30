@@ -73,23 +73,31 @@ def run_one(name, H, seed, epochs, lr=None, X=None, y=None, Xte=None, yte=None):
     return model, sc.evaluate(model, Xte, yte)
 
 
-def pilot():
-    """LR check on 18k train / 2k validation (fixed shuffle, seed 0), H=32."""
+def pilot(width=32, only_model=None, only_lr=None):
+    """LR check on 18k train / 2k validation (fixed shuffle, seed 0)."""
     idx = np.random.default_rng(0).permutation(60000)
     tr, va = idx[:18000], idx[18000:20000]
-    for name, lrs in (("phase", (0.005, 0.01, 0.02)),
-                      ("mlp", (0.003, 0.01, 0.02)),
-                      ("adder", (0.01, 0.02, 0.03))):
+    grid = (("phase", (0.005, 0.01, 0.02)),
+            ("mlp", (0.003, 0.01, 0.02)),
+            ("adder", (0.01, 0.02, 0.03)))
+    for name, lrs in grid:
+        if only_model and name != only_model:
+            continue
         Xall = XTR_STD if name == "mlp" else XTR
         for lr in lrs:
-            _, acc = run_one(name, 32, 0, 12, lr=lr,
+            if only_lr is not None and lr != only_lr:
+                continue
+            _, acc = run_one(name, width, 0, 12, lr=lr,
                              X=Xall[tr], y=YTR[tr], Xte=Xall[va], yte=YTR[va])
-            print(f"pilot fashion {name} H=32 lr={lr}: val {acc:.4f}", flush=True)
+            print(f"pilot fashion {name} H={width} lr={lr}: val {acc:.4f}", flush=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pilot", action="store_true")
+    ap.add_argument("--pilot-width", type=int, default=32)
+    ap.add_argument("--pilot-model", default=None)
+    ap.add_argument("--pilot-lr", type=float, default=None)
     ap.add_argument("--widths", default="16,32")
     ap.add_argument("--seeds", default="0,1,2,3,4")
     ap.add_argument("--models", default="phase,mlp,adder")
@@ -97,7 +105,7 @@ def main():
     ap.add_argument("--out", default="fashion_mnist_results.json")
     args = ap.parse_args()
     if args.pilot:
-        pilot()
+        pilot(args.pilot_width, args.pilot_model, args.pilot_lr)
         return
     results = {}
     for H in [int(v) for v in args.widths.split(",")]:
