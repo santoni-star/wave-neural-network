@@ -1,0 +1,48 @@
+name: Fashion-MNIST experiments
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: Training epochs
+        required: true
+        default: "25"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fashion-mnist:
+    name: ${{ matrix.model }} H${{ matrix.width }} seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [phase, mlp, adder]
+        width: [16, 32]
+        seed: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install numpy
+
+      - name: Train and evaluate
+        run: >-
+          python fashion_mnist_comparison.py
+          --widths ${{ matrix.width }}
+          --seeds ${{ matrix.seed }}
+          --models ${{ matrix.model }}
+          --epochs ${{ inputs.epochs }}
+          --out results-fashion-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}.json
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: fashion-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}
+          path: results-fashion-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}.json
