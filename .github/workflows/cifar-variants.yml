@@ -1,0 +1,40 @@
+name: CIFAR phase variants pilot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  warm-cache:
+    name: warm pip cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-cifar.txt
+      - run: pip install -r requirements-cifar.txt
+
+  pilot:
+    name: pilot ${{ matrix.variant }} lr ${{ matrix.lr }}
+    needs: warm-cache
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [v1, v2, v3, v4, v5]
+        lr: ["0.01", "0.03", "0.06"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-cifar.txt
+      - run: pip install -r requirements-cifar.txt
+      - run: python phase_variants.py --variant ${{ matrix.variant }} --lr ${{ matrix.lr }} --out pilot-${{ matrix.variant }}-${{ matrix.lr }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-${{ matrix.variant }}-${{ matrix.lr }}
+          path: pilot-${{ matrix.variant }}-${{ matrix.lr }}.json
