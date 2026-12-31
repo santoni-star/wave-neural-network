@@ -113,13 +113,43 @@ digits. Mean ± std test accuracy:
 | ---: | ---: | ---: | ---: |
 | 16 | **87.55 ± 0.17%** | 85.27 ± 0.07% | 86.28 ± 0.20% |
 | 32 | **88.41 ± 0.24%** | 86.78 ± 0.17% | 87.30 ± 0.11% |
+| 64 | **89.13 ± 0.16%** | 87.16 ± 0.11% | 88.50 ± 0.06% |
+| 128 | **89.58 ± 0.12%** | 87.54 ± 0.15% | 89.13 ± 0.23% |
 
 The phase model's lead is larger here than on MNIST: +1.27 points over MLP
 and +2.27 over AdderNet at H=16, +1.12 and +1.63 at H=32, winning every
-paired seed at both widths. Caveats: 25 epochs may undertrain the baselines
-relative to longer schedules, and Fashion-MNIST is still centred grayscale
-with no background or colour. Raw output:
-`fashion_mnist_actions_results.json`.
+paired seed at both widths. The H=64/128 rows come from a later
+scaling+conv matrix (46/46 jobs successful; learning rates re-checked on
+the validation split first: phase 0.03, MLP 0.003, AdderNet 0.03). There
+is no early saturation on Fashion-MNIST: phase accuracy keeps rising
+87.55 → 88.41 → 89.13 → 89.58 across H=16–128, and it beats MLP on all
+five paired seeds at both new widths (paired mean +0.63 points at H=64,
++0.45 at H=128), though the lead over MLP narrows as width grows.
+Caveats: 25 epochs may undertrain the baselines relative to longer
+schedules, and Fashion-MNIST is still centred grayscale with no
+background or colour. Raw output: `fashion_mnist_actions_results.json`.
+
+### Phase convolution, single layer (`phase_conv_comparison.py`)
+
+Same Fashion-MNIST protocol, one 5×5 convolutional layer with 128
+channels and global average pooling, 25 epochs, 5 seeds, from the same
+scaling+conv matrix. Parameter counts are matched (phaseconv 4,608 /
+conv 4,618 / adderconv 4,746). Learning rates were chosen on the
+validation split (phaseconv 0.1, conv 0.08, adderconv 0.05), and a
+float64 gradient check passed for all three models before the run.
+Mean ± std test accuracy:
+
+| Model | Test accuracy |
+| --- | ---: |
+| Phase convolution | 75.54 ± 0.95% |
+| AdderNet-style convolution | 79.93 ± 1.91% |
+| Ordinary convolution (ReLU) | **84.67 ± 0.39%** |
+
+This is the weak spot so far: the dense phase layer scales, but the
+convolutional frame lags ordinary convolution by ~9.1 points and
+adderconv by ~4.4. Whether that is the architecture (magnitude readout
+after local interference, global average pooling) or the training recipe
+is unresolved. Raw output: `phase_conv_actions_results.json`.
 
 ### Quantization and integer inference (preliminary, single seed)
 
@@ -174,7 +204,10 @@ energy advantage has been measured or should be assumed.
 - No measured hardware advantage. Digital simulation still multiplies
   (magnitude sqrt, energy squares, matmuls); the integer path is designed
   and partially measured, not yet benchmarked for time/energy.
-- Saturation after H=64 may be an architecture ceiling.
+- Saturation after H=64 on the 20k MNIST subset did not repeat on
+  Fashion-MNIST up to H=128, but the lead over MLP narrows with width.
+- The single-layer phase convolution lags ordinary convolution by
+  ~9 points at matched parameters (see above).
 
 Planned kill criteria: archive the project if (1) the small-width advantage
 does not hold under equal tuning on harder data, (2) QAT cannot recover
