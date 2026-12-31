@@ -35,7 +35,7 @@ def im2col(X):
     B = len(X)
     img = X.reshape(B, 28, 28)
     xp = np.pad(img, ((0, 0), (PAD, PAD), (PAD, PAD)))
-    cols = np.empty((B, 28, 28, K * K), np.float32)
+    cols = np.empty((B, 28, 28, K * K), X.dtype)
     i = 0
     for dy in range(K):
         for dx in range(K):
@@ -59,8 +59,8 @@ class PhaseConv:
         B = len(X)
         patches = im2col(X)
         theta = np.pi * (patches + 1) / 2
-        ct = np.c_[np.cos(theta), np.ones(len(patches), np.float32)]
-        st = np.c_[np.sin(theta), np.zeros(len(patches), np.float32)]
+        ct = np.c_[np.cos(theta), np.ones(len(patches), theta.dtype)]
+        st = np.c_[np.sin(theta), np.zeros(len(patches), theta.dtype)]
         cp, sp = np.cos(Phi), np.sin(Phi)
         zr = ct @ cp - st @ sp
         zi = ct @ sp + st @ cp
@@ -84,7 +84,8 @@ class PhaseConv:
         dzi = da_pos * zi / (mag * np.sqrt(n))
         dPhi = -(st.T @ dzr) * cp - (ct.T @ dzr) * sp \
             + (ct.T @ dzi) * cp - (st.T @ dzi) * sp
-        return [dPhi.astype(np.float32), dPsi.astype(np.float32)]
+        return [dPhi.astype(self.params[0].dtype),
+                dPsi.astype(self.params[1].dtype)]
 
 
 class StdConv:
@@ -116,8 +117,8 @@ class StdConv:
         dh_pos = np.repeat(dh / POS, POS, axis=0) * (hpre > 0)
         dW = patches.T @ dh_pos
         db = dh_pos.sum(0)
-        return [dW.astype(np.float32), db.astype(np.float32),
-                dW2.astype(np.float32), db2.astype(np.float32)]
+        return [dW.astype(W.dtype), db.astype(b.dtype),
+                dW2.astype(W2.dtype), db2.astype(b2.dtype)]
 
 
 class AdderConv:
@@ -136,7 +137,8 @@ class AdderConv:
         self.run_var = np.ones(C, np.float32)
 
     def _adder(self, patches, F):
-        out = np.empty((len(patches), F.shape[1]), np.float32)
+        out = np.empty((len(patches), F.shape[1]),
+                       np.result_type(patches, F))
         for s in range(0, len(patches), 8192):
             D = patches[s:s + 8192, None, :] - F.T[None]
             out[s:s + 8192] = -np.abs(D).mean(2)
@@ -175,13 +177,13 @@ class AdderConv:
         for s in range(0, N, 8192):
             D = patches[s:s + 8192, None, :] - F.T[None]
             dF += np.einsum("bc,bck->kc", da[s:s + 8192], np.sign(D)) / (K * K)
-        return [dF.astype(np.float32), dgamma.astype(np.float32),
-                dbeta.astype(np.float32), dW.astype(np.float32),
-                db.astype(np.float32)]
+        return [dF.astype(F.dtype), dgamma.astype(gamma.dtype),
+                dbeta.astype(beta.dtype), dW.astype(W.dtype),
+                db.astype(b.dtype)]
 
 
 MODELS = {"phaseconv": PhaseConv, "conv": StdConv, "adderconv": AdderConv}
-DEFAULT_LR = {"phaseconv": 0.02, "conv": 0.01, "adderconv": 0.02}
+DEFAULT_LR = {"phaseconv": 0.1, "conv": 0.08, "adderconv": 0.05}
 
 
 def data_for(name):
@@ -218,16 +220,20 @@ def pilot(channels=128, only_model=None, only_lr=None):
 
 def grad_check():
     rng = np.random.default_rng(3)
-    X = rng.normal(0, 0.7, (8, 784)).astype(np.float32)
+    X = rng.normal(0, 0.7, (8, 784))  # float64, see below
     y = rng.integers(0, 10, 8)
     for name, cls in MODELS.items():
         model = cls(8, seed=3)
+        # Float64 throughout: in float32 a 1e-4 finite-difference step is
+        # below the loss noise floor (worst rel. error ~0.999 for every
+        # model), while a 1e-3 step crosses |x-F| kinks in the adder
+        # filter and fakes a ~1.0 error on F alone. Float64 + eps=1e-6
+        # avoids both.
+        model.params = [p.astype(np.float64) for p in model.params]
         logits, cache = model.forward(X, train=True)
         _, d = sc.softmax_ce(logits, y)
         grads = model.backward(cache, d)
-        # Small eps: the adder filter gradient crosses |x-F| kinks, and a
-        # 1e-3 step flips enough signs to fake a ~1.0 relative error.
-        eps = 1e-4
+        eps = 1e-6
         worst = 0.0
         for pi, param in enumerate(model.params):
             worst_p = 0.0

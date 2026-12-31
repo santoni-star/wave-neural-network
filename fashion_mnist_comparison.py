@@ -60,7 +60,7 @@ MU, SD = XTR.mean(0), np.maximum(XTR.std(0), 0.05)
 XTR_STD = ((XTR - MU) / SD).astype(np.float32)
 XTE_STD = ((sc.XTE - MU) / SD).astype(np.float32)
 
-DEFAULT_LR = {"phase": 0.02, "mlp": 0.01, "adder": 0.02}
+DEFAULT_LR = {"phase": 0.03, "mlp": 0.003, "adder": 0.03}
 
 
 def run_one(name, H, seed, epochs, lr=None, X=None, y=None, Xte=None, yte=None):
