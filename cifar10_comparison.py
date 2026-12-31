@@ -19,6 +19,7 @@ augmentation (random crop with padding + horizontal flip) for all.
 import argparse
 import json
 import math
+import os
 import time
 
 import torch
@@ -200,6 +201,10 @@ def main():
     result = train_eval(args.kind, args.base, args.depth, args.seed,
                         epochs, lr, pilot=args.pilot)
     print(json.dumps(result), flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write(f"```json\n{json.dumps(result)}\n```\n")
     if args.out:
         with open(args.out, "w") as f:
             json.dump(result, f, indent=2)
