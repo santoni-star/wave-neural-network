@@ -77,7 +77,7 @@ def pilot(width=32, only_model=None, only_lr=None):
     """LR check on 18k train / 2k validation (fixed shuffle, seed 0)."""
     idx = np.random.default_rng(0).permutation(60000)
     tr, va = idx[:18000], idx[18000:20000]
-    grid = (("phase", (0.005, 0.01, 0.02)),
+    grid = (("phase", (0.005, 0.01, 0.02, 0.03)),
             ("mlp", (0.003, 0.01, 0.02)),
             ("adder", (0.01, 0.02, 0.03)))
     for name, lrs in grid:
