@@ -201,9 +201,9 @@ def run_one(name, C, seed, epochs, lr=None, X=None, y=None, Xte=None, yte=None):
 def pilot(channels=128, only_model=None, only_lr=None):
     idx = np.random.default_rng(0).permutation(60000)
     tr, va = idx[:18000], idx[18000:20000]
-    grid = (("phaseconv", (0.01, 0.02, 0.03, 0.05, 0.1)),
-            ("conv", (0.003, 0.01, 0.02, 0.03, 0.05)),
-            ("adderconv", (0.01, 0.02, 0.03, 0.05, 0.08)))
+    grid = (("phaseconv", (0.01, 0.02, 0.03, 0.05, 0.1, 0.15, 0.2)),
+            ("conv", (0.003, 0.01, 0.02, 0.03, 0.05, 0.08, 0.12)),
+            ("adderconv", (0.01, 0.02, 0.03, 0.04, 0.05, 0.08)))
     for name, lrs in grid:
         if only_model and name != only_model:
             continue
@@ -225,7 +225,9 @@ def grad_check():
         logits, cache = model.forward(X, train=True)
         _, d = sc.softmax_ce(logits, y)
         grads = model.backward(cache, d)
-        eps = 1e-3
+        # Small eps: the adder filter gradient crosses |x-F| kinks, and a
+        # 1e-3 step flips enough signs to fake a ~1.0 relative error.
+        eps = 1e-4
         worst = 0.0
         for pi, param in enumerate(model.params):
             worst_p = 0.0
