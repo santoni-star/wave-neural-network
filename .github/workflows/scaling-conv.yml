@@ -1,0 +1,74 @@
+name: Scaling and conv
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grad-check:
+    name: conv grad check float64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: python phase_conv_comparison.py --grad-check
+
+  scaling:
+    name: scaling ${{ matrix.model }} H${{ matrix.width }} seed ${{ matrix.seed }}
+    needs: grad-check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [phase, mlp, adder]
+        width: [64, 128]
+        seed: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: >-
+          python fashion_mnist_comparison.py
+          --widths ${{ matrix.width }}
+          --seeds ${{ matrix.seed }}
+          --models ${{ matrix.model }}
+          --epochs 25
+          --out results-scaling-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scaling-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}
+          path: results-scaling-${{ matrix.model }}-H${{ matrix.width }}-seed${{ matrix.seed }}.json
+
+  conv:
+    name: conv ${{ matrix.model }} C128 seed ${{ matrix.seed }}
+    needs: grad-check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [phaseconv, conv, adderconv]
+        seed: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: >-
+          python phase_conv_comparison.py
+          --channels 128
+          --seeds ${{ matrix.seed }}
+          --models ${{ matrix.model }}
+          --epochs 25
+          --out results-conv-${{ matrix.model }}-C128-seed${{ matrix.seed }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conv-${{ matrix.model }}-C128-seed${{ matrix.seed }}
+          path: results-conv-${{ matrix.model }}-C128-seed${{ matrix.seed }}.json
